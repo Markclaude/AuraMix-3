@@ -16,11 +16,12 @@ ALLOWED_LICENSES = {"cc0", "cc by 2.0", "cc by 3.0", "cc by 4.0"}
 
 def norm_license(value):
     s = str(value or "").strip().lower().replace("creative commons", "cc").replace("attribution", "by")
-    s = re.sub(r"https?://(www\\.)?creativecommons\\.org/licenses/", "", s)
+    s = re.sub(r"https?://(www\.)?creativecommons\.org/licenses/", "", s)
     s = s.replace("/legalcode", "").replace("/", " ").replace("-", " ")
-    s = re.sub(r"\\s+", " ", s).strip()
+    s = re.sub(r"\s+", " ", s).strip()
     if s in {"cc0", "cc zero", "cc public domain"} or "publicdomain/zero" in s: return "cc0"
-    m = re.search(r"\\bcc\\s*by\\s*(2\\.0|3\\.0|4\\.0)\\b", s)
+    if s.startswith("by "): s = "cc " + s
+    m = re.search(r"\bcc\s*by\s*(2\.0|3\.0|4\.0)\b", s)
     return "cc by " + m.group(1) if m else s
 
 def find_column(frame, candidates: Iterable[str], what):
@@ -32,7 +33,7 @@ def find_column(frame, candidates: Iterable[str], what):
 def load_license_allowlist(path):
     meta = pd.read_csv(path)
     lc = find_column(meta, ["license","license_url","license_name"], "per-track license")
-    tc = find_column(meta, ["track_id","track","id"], "source track ID")
+    tc = find_column(meta, ["track_id","track","id"], "source track ID") if any(str(x).strip().lower() in {"track_id","track","id"} for x in meta.columns) else meta.columns[0]
     allowed, counts = set(), {}
     for _, row in meta.iterrows():
         track, lic = str(row[tc]).strip(), norm_license(row[lc])
