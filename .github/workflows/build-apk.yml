@@ -1,64 +1,64 @@
 name: Build APK
-
-on:
-  push:
-    branches: [main, master]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
+on: [workflow_dispatch, push]
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-
+      - run: unzip -o "*.zip"
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
-
-      - uses: android-actions/setup-android@v3
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
-      # The project's debug build expects debug.keystore in the project root.
-      # If you added the DEBUG_KEYSTORE_BASE64 secret, the same key is used every
-      # time, so new builds install over old ones. Otherwise a fresh key is made.
-      - name: Prepare debug keystore
-        env:
-          KS_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Build Debug APK
         run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > debug.keystore
-          else
-            echo "No DEBUG_KEYSTORE_BASE64 secret: generating a new debug key (uninstall the old app before installing)."
-            keytool -genkeypair -keystore debug.keystore -storepass android \
-              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          BUILD_FILE=$(find . -name "settings.gradle*" | head -n 1)
+          DIR=$(dirname "$BUILD_FILE")
+          cd "$DIR"
+          python3 -c '
+          import glob, re
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+          def clear_block_body(text, keyword):
+              pos = 0
+              while True:
+                  m = re.search(r"\b" + re.escape(keyword) + r"\b", text[pos:])
+                  if not m:
+                      break
+                  start = pos + m.start()
+                  brace_open = text.find("{", pos + m.end())
+                  if brace_open == -1:
+                      break
+                  depth = 0
+                  i = brace_open
+                  brace_close = -1
+                  while i < len(text):
+                      if text[i] == "{":
+                          depth += 1
+                      elif text[i] == "}":
+                          depth -= 1
+                          if depth == 0:
+                              brace_close = i
+                              break
+                      i += 1
+                  if brace_close == -1:
+                      break
+                  text = text[:brace_open] + "{}" + text[brace_close + 1:]
+                  pos = brace_open + 2
+              return text
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk automix-debug.apk
-
+          for p in glob.glob("**/app/build.gradle*", recursive=True):
+              with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                  s = f.read()
+              s = clear_block_body(s, "signingConfigs")
+              s = re.sub(r"^.*signingConfig\s*=.*$", "// signingConfig stripped", s, flags=re.M)
+              s = re.sub(r"^.*(storeFile|storePassword|keyAlias|keyPassword)\s*=.*$", "// signing prop stripped", s, flags=re.M)
+              with open(p, "w", encoding="utf-8") as f:
+                  f.write(s)
+          '
+          gradle assembleDebug --stacktrace --no-configuration-cache
       - uses: actions/upload-artifact@v4
         with:
-          name: automix-apk
-          path: automix-debug.apk
-
-      - name: Publish APK as a release (direct download link)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "build-${{ github.run_number }}" automix-debug.apk \
-            --title "AutoMix build ${{ github.run_number }}" \
-            --notes "Debug APK built from commit ${{ github.sha }}"
+          name: AuraMix-APK
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
+          
             
