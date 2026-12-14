@@ -28,6 +28,7 @@ internal class MonoPcmDecoder(private val context: Context) {
     onWindowStart: (AnalysisWindow, Long) -> Unit,
     onFrame: (FloatArray) -> Unit,
     onWindowEnd: () -> Unit,
+    onTargetSamples: ((FloatArray) -> Unit)? = null,
   ): Boolean {
     if (shouldAbort()) return false
 
@@ -64,7 +65,7 @@ internal class MonoPcmDecoder(private val context: Context) {
       codec.configure(trackFormat, null, null, 0)
       codec.start()
 
-      val resampler = StreamingMonoResampler(onFrame)
+      val resampler = StreamingMonoResampler(onFrame, onTargetSamples)
       var srcSampleRate =
         (if (trackFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
           trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -167,6 +168,7 @@ internal class MonoPcmDecoder(private val context: Context) {
             }
           }
         }
+        resampler.flushSamples()
         onWindowEnd()
       }
 
@@ -224,7 +226,10 @@ internal class MonoPcmDecoder(private val context: Context) {
 
   private class StreamingMonoResampler(
     private val onFrame: (FloatArray) -> Unit,
+    private val onTargetSamples: ((FloatArray) -> Unit)?,
   ) {
+    private val sampleChunk = FloatArray(SAMPLE_CHUNK_SIZE)
+    private var sampleChunkSize = 0
     private val frameBuf = FloatArray(Fft1024.SIZE)
     private var frameFill = 0
     private var phase = 0.0
@@ -287,7 +292,18 @@ internal class MonoPcmDecoder(private val context: Context) {
       prevMonoSample = currentSample
     }
 
+    fun flushSamples() {
+      if (sampleChunkSize > 0) {
+        onTargetSamples?.invoke(sampleChunk.copyOf(sampleChunkSize))
+        sampleChunkSize = 0
+      }
+    }
+
     private fun pushTargetSample(sample: Float) {
+      if (onTargetSamples != null) {
+        sampleChunk[sampleChunkSize++] = sample
+        if (sampleChunkSize == sampleChunk.size) flushSamples()
+      }
       frameBuf[frameFill++] = sample
       if (frameFill == Fft1024.SIZE) {
         onFrame(frameBuf)
@@ -304,6 +320,7 @@ internal class MonoPcmDecoder(private val context: Context) {
   }
 
   companion object {
+    private const val SAMPLE_CHUNK_SIZE = 4096
     private const val TARGET_SAMPLE_RATE = 22050.0
     private const val WINDOW_MAIN_US = 60_000_000L
     private const val WINDOW_MIDDLE_US = 15_000_000L
