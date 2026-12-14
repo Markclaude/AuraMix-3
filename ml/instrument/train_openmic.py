@@ -16,10 +16,14 @@ ALLOWED_LICENSES = {"cc0", "cc by 2.0", "cc by 3.0", "cc by 4.0"}
 
 def norm_license(value):
     s = str(value or "").strip().lower().replace("creative commons", "cc").replace("attribution", "by")
+    # CC0 uses /publicdomain/zero/, not /licenses/; recognize it before
+    # normalizing URL separators so the path cannot be accidentally lost.
+    if "publicdomain/zero" in s or "publicdomain\\zero" in s:
+        return "cc0"
     s = re.sub(r"https?://(www\.)?creativecommons\.org/licenses/", "", s)
     s = s.replace("/legalcode", "").replace("/", " ").replace("-", " ")
     s = re.sub(r"\s+", " ", s).strip()
-    if s in {"cc0", "cc zero", "cc public domain"} or "publicdomain/zero" in s: return "cc0"
+    if s in {"cc0", "cc zero", "cc public domain", "publicdomain zero 1.0"}: return "cc0"
     if s.startswith("by "): s = "cc " + s
     m = re.search(r"\bcc\s*by\s*(2\.0|3\.0|4\.0)\b", s)
     return "cc by " + m.group(1) if m else s
