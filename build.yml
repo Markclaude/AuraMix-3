@@ -1,0 +1,62 @@
+name: Build APK
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o "*.zip"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Build Debug APK
+        run: |
+          BUILD_FILE=$(find . -name "settings.gradle*" | head -n 1)
+          DIR=$(dirname "$BUILD_FILE")
+          cd "$DIR"
+          python3 -c '
+          import glob, re
+
+          def clear_block_body(text, keyword):
+              pos = 0
+              while True:
+                  m = re.search(r"\b" + re.escape(keyword) + r"\b", text[pos:])
+                  if not m:
+                      break
+                  start = pos + m.start()
+                  brace_open = text.find("{", pos + m.end())
+                  if brace_open == -1:
+                      break
+                  depth = 0
+                  i = brace_open
+                  brace_close = -1
+                  while i < len(text):
+                      if text[i] == "{":
+                          depth += 1
+                      elif text[i] == "}":
+                          depth -= 1
+                          if depth == 0:
+                              brace_close = i
+                              break
+                      i += 1
+                  if brace_close == -1:
+                      break
+                  text = text[:brace_open] + "{}" + text[brace_close + 1:]
+                  pos = brace_open + 2
+              return text
+
+          for p in glob.glob("**/app/build.gradle*", recursive=True):
+              with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                  s = f.read()
+              s = clear_block_body(s, "signingConfigs")
+              s = re.sub(r"^.*signingConfig\s*=.*$", "// signingConfig stripped", s, flags=re.M)
+              s = re.sub(r"^.*(storeFile|storePassword|keyAlias|keyPassword)\s*=.*$", "// signing prop stripped", s, flags=re.M)
+              with open(p, "w", encoding="utf-8") as f:
+                  f.write(s)
+          '
+          gradle assembleDebug --stacktrace --no-configuration-cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AuraMix-APK
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
