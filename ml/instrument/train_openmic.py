@@ -182,7 +182,7 @@ def main():
         if score is not None and score>best:
             best=score; ckpt=a.out/"instrument_best.pt"; torch.save(model.cpu().state_dict(),ckpt)
             torch.onnx.export(model,torch.zeros(1,1,N_MELS,431),a.out/"instrument_multilabel.onnx",
-              input_names=["logmel"],output_names=["logits"],dynamic_axes={"logmel":{0:"batch"},"logits":{0:"batch"}},opset_version=17)
+              input_names=["logmel"],output_names=["logits"],dynamic_axes={"logmel":{0:"batch"},"logits":{0:"batch"}},opset_version=17,dynamo=False)
             model.to(device); report["best_test_metrics"]=metrics; report["best_epoch"]=epoch
             (a.out/"training_report.json").write_text(json.dumps(report,indent=2))
     onnx_path=a.out/"instrument_multilabel.onnx"
