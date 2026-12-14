@@ -49,6 +49,7 @@ class SpectralOnsetAudioAnalyzer(
 
   companion object {
     private const val MIN_NEURAL_AUDIO_SAMPLES = 22050 * 8
+    private const val MIN_NEURAL_AUDIO_MS = 8_000L
     private const val MIN_NEURAL_BEATS = 8
     private const val MAX_STORED_BEATS = 20_000
   }
@@ -61,7 +62,7 @@ class SpectralOnsetAudioAnalyzer(
     withContext(Dispatchers.Default) {
       if (shouldAbort()) return@withContext null
 
-      ensureBeatModelsInstalledWhenUnmetered()
+      if (song.durationMs >= MIN_NEURAL_AUDIO_MS) ensureBeatModelsInstalledWhenUnmetered()
       if (shouldAbort()) return@withContext null
 
       val startMs = SystemClock.elapsedRealtime()
@@ -152,7 +153,6 @@ class SpectralOnsetAudioAnalyzer(
     if (BeatModelInstaller(context).installedModelsOrNull() != null) return
     modelInstallMutex.withLock {
       if (modelInstallAttempted || BeatModelInstaller(context).installedModelsOrNull() != null) return
-      modelInstallAttempted = true
       val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return
       val network = connectivity.activeNetwork ?: return
       val capabilities = connectivity.getNetworkCapabilities(network) ?: return
@@ -160,7 +160,9 @@ class SpectralOnsetAudioAnalyzer(
         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
           capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
       if (!isUnmeteredInternet) return
-      runCatching { BeatModelInstaller(context).installIfNeeded() }
+      modelInstallAttempted = true
+      val installed = runCatching { BeatModelInstaller(context).installIfNeeded() }.isSuccess
+      if (!installed) modelInstallAttempted = false
     }
   }
 
