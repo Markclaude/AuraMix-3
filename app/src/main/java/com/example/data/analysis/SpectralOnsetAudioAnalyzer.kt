@@ -45,9 +45,13 @@ class SpectralOnsetAudioAnalyzer(
   private val context = context.applicationContext
   private val decoder = MonoPcmDecoder(this.context)
   private val modelInstallMutex = Mutex()
+  private val instrumentEngineLock = Any()
   @Volatile private var modelInstallAttempted = false
+  @Volatile private var instrumentEngine: InstrumentOnnxEngine? = null
 
   companion object {
+    private const val INSTRUMENT_SOURCE_ONNX = "ONNX_OPENMIC_V1"
+    private const val NEURAL_INSTRUMENT_THRESHOLD = 0.5f
     private const val MIN_NEURAL_AUDIO_SAMPLES = 22050 * 8
     private const val MIN_NEURAL_AUDIO_MS = 8_000L
     private const val MIN_NEURAL_BEATS = 8
@@ -166,6 +170,60 @@ class SpectralOnsetAudioAnalyzer(
     }
   }
 
+  /**
+   * Runs the trained OpenMIC model on the first 10 seconds of each decoded mix zone.
+   * The outro window is 28 seconds long, so use its final 10 seconds.
+   */
+  private fun runNeuralInstrumentScan(
+    introPcm: FloatArray,
+    outroPcm: FloatArray,
+  ): Pair<Set<InstrumentTag>, Set<InstrumentTag>>? {
+    val engine =
+      runCatching {
+        instrumentEngine ?: synchronized(instrumentEngineLock) {
+          instrumentEngine ?: InstrumentOnnxEngine(context, threads = 1).also {
+            instrumentEngine = it
+          }
+        }
+      }.getOrNull() ?: return null
+
+    return runCatching {
+      val clipSamples = 22050 * 10
+      val introTags =
+        if (introPcm.size >= 22050 * 8) {
+          mapNeuralInstrumentPredictions(engine.predict(introPcm.copyOfRange(0, minOf(introPcm.size, clipSamples))))
+        } else emptySet()
+      val outroStart = (outroPcm.size - clipSamples).coerceAtLeast(0)
+      val outroTags =
+        if (outroPcm.size >= 22050 * 8) {
+          mapNeuralInstrumentPredictions(engine.predict(outroPcm.copyOfRange(outroStart, outroPcm.size)))
+        } else emptySet()
+      introTags to outroTags
+    }.getOrNull()
+  }
+
+  private fun mapNeuralInstrumentPredictions(
+    predictions: List<InstrumentOnnxEngine.Prediction>,
+  ): Set<InstrumentTag> {
+    val mapped = LinkedHashSet<InstrumentTag>()
+    for (prediction in predictions) {
+      if (prediction.score < NEURAL_INSTRUMENT_THRESHOLD) continue
+      val tag =
+        when (prediction.label) {
+          "guitar", "banjo", "mandolin", "ukulele" -> InstrumentTag.GUITAR
+          "piano", "mallet percussion" -> InstrumentTag.PIANO
+          "cello", "violin" -> InstrumentTag.STRINGS
+          "organ", "synthesizer" -> InstrumentTag.SYNTHS
+          "drums", "cymbals" -> InstrumentTag.DRUMS
+          "voice" -> InstrumentTag.VOCALS
+          // These labels currently have no dedicated InstrumentTag in the app's data model.
+          else -> null
+        }
+      if (tag != null) mapped.add(tag)
+    }
+    return mapped
+  }
+
   suspend fun analyzeMixZoneInstrumentsOnly(
     song: SongEntity,
     shouldAbort: () -> Boolean,
@@ -180,27 +238,50 @@ class SpectralOnsetAudioAnalyzer(
           detectMixZoneInstruments = true,
           instrumentTagger = instrumentTagger,
         )
+      // Capture the decoded 22.05 kHz mono PCM for the neural model while the
+      // existing DSP accumulator continues to provide a safe fallback.
+      val introPcm = FloatSampleCollector()
+      val outroPcm = FloatSampleCollector()
+      var activeCollector: FloatSampleCollector? = null
       val decodedOk =
         decoder.decodeWindows(
           contentUri = song.contentUri,
           fallbackDurationMs = song.durationMs,
           shouldAbort = shouldAbort,
           mixZonesOnly = true,
-          onWindowStart = { window, offsetMs -> accumulator.startWindow(window, offsetMs) },
+          onWindowStart = { window, offsetMs ->
+            accumulator.startWindow(window, offsetMs)
+            activeCollector =
+              when (window) {
+                AnalysisWindow.START -> introPcm.also { it.clear() }
+                AnalysisWindow.END -> outroPcm.also { it.clear() }
+                else -> null
+              }
+          },
           onFrame = { frame -> accumulator.processFrame(frame) },
-          onWindowEnd = { accumulator.finishCurrentWindow() },
+          onWindowEnd = {
+            accumulator.finishCurrentWindow()
+            activeCollector = null
+          },
+          onTargetSamples = { samples -> activeCollector?.append(samples) },
         )
 
       if (!decodedOk || shouldAbort()) {
         return@withContext null
       }
 
-      val (intro, outro) = accumulator.finalizeMixZoneInstrumentsOnly()
+      val (spectralIntro, spectralOutro) = accumulator.finalizeMixZoneInstrumentsOnly()
+      val neuralTags = runNeuralInstrumentScan(introPcm.toArray(), outroPcm.toArray())
+      val intro = neuralTags?.first?.takeIf { it.isNotEmpty() } ?: spectralIntro
+      val outro = neuralTags?.second?.takeIf { it.isNotEmpty() } ?: spectralOutro
+      val usedNeural = neuralTags != null && (neuralTags.first.isNotEmpty() || neuralTags.second.isNotEmpty())
       val elapsedMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1L)
       MixZoneInstrumentScanResult(
         introInstruments = intro,
         outroInstruments = outro,
-        instrumentSource = DspSessionAccumulator.INSTRUMENT_SOURCE_SPECTRAL_DSP,
+        instrumentSource =
+          if (usedNeural) INSTRUMENT_SOURCE_ONNX
+          else DspSessionAccumulator.INSTRUMENT_SOURCE_SPECTRAL_DSP,
         durationMs = elapsedMs,
       )
     }
