@@ -36,16 +36,29 @@ def load_license_allowlist(path):
     tc = find_column(meta, ["track_id","track","id"], "source track ID") if any(str(x).strip().lower() in {"track_id","track","id"} for x in meta.columns) else meta.columns[0]
     allowed, counts = set(), {}
     for _, row in meta.iterrows():
-        track, lic = str(row[tc]).strip(), norm_license(row[lc])
+        track, lic = normalize_track_id(row[tc]), norm_license(row[lc])
         counts[lic] = counts.get(lic, 0) + 1
-        if lic in ALLOWED_LICENSES: allowed.add(track.zfill(6))
+        if lic in ALLOWED_LICENSES: allowed.add(track)
     if not allowed: raise ValueError("No tracks passed strict CC0/CC-BY allow-list; inspect metadata and do not weaken without rights review.")
-    return allowed, {"metadata_rows":len(meta),"allowed_tracks":len(allowed),"license_counts":counts,"allowed_license_policy":sorted(ALLOWED_LICENSES)}
+    manifest = meta[meta[tc].map(normalize_track_id).isin(allowed)].copy()
+    manifest.insert(0, "normalized_track_id", manifest[tc].map(normalize_track_id))
+    manifest.to_csv(path.parent / "auramix_rights_audit_manifest.csv", index=False)
+    return allowed, {"metadata_rows":len(meta),"allowed_tracks":len(allowed),"license_counts":counts,
+                     "allowed_license_policy":sorted(ALLOWED_LICENSES),
+                     "track_manifest":"auramix_rights_audit_manifest.csv"}
 
 def read_partition(path):
     return {x.strip() for x in path.read_text().splitlines() if x.strip() and not x.startswith("#")}
 
-def track_id(key): return key.split("_",1)[0].zfill(6)
+def normalize_track_id(value):
+    try:
+        number = float(value)
+        if number.is_integer(): return str(int(number)).zfill(6)
+    except (TypeError, ValueError):
+        pass
+    return str(value).strip().split(".", 1)[0].zfill(6)
+
+def track_id(key): return normalize_track_id(key.split("_",1)[0])
 
 def load_annotations(path, allowed_tracks):
     frame = pd.read_csv(path)
