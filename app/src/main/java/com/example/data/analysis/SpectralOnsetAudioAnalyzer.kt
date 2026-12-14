@@ -1,10 +1,14 @@
 package com.example.data.analysis
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import com.example.data.db.SongEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class MixZoneInstrumentScanResult(
   val introInstruments: Set<InstrumentTag>,
@@ -40,6 +44,8 @@ class SpectralOnsetAudioAnalyzer(
 ) : AudioAnalyzer {
   private val context = context.applicationContext
   private val decoder = MonoPcmDecoder(this.context)
+  private val modelInstallMutex = Mutex()
+  @Volatile private var modelInstallAttempted = false
 
   companion object {
     private const val MIN_NEURAL_AUDIO_SAMPLES = 22050 * 8
@@ -53,6 +59,9 @@ class SpectralOnsetAudioAnalyzer(
     detectMixZoneInstruments: Boolean,
   ): AudioAnalysisResult? =
     withContext(Dispatchers.Default) {
+      if (shouldAbort()) return@withContext null
+
+      ensureBeatModelsInstalledWhenUnmetered()
       if (shouldAbort()) return@withContext null
 
       val startMs = SystemClock.elapsedRealtime()
@@ -107,7 +116,7 @@ class SpectralOnsetAudioAnalyzer(
     startPcm: FloatArray,
   ): AudioAnalysisResult {
     if (startPcm.size < MIN_NEURAL_AUDIO_SAMPLES) return fallback
-    val models = BeatModelInstaller(decoderContext()).installedModelsOrNull() ?: return fallback
+    val models = BeatModelInstaller(context).installedModelsOrNull() ?: return fallback
     return runCatching {
       BeatThisOnnxEngine(models, threads = 1).use { engine ->
         val neural = engine.analyze(startPcm)
@@ -139,7 +148,21 @@ class SpectralOnsetAudioAnalyzer(
     }.getOrDefault(fallback)
   }
 
-  private fun decoderContext(): Context = context
+  private suspend fun ensureBeatModelsInstalledWhenUnmetered() {
+    if (BeatModelInstaller(context).installedModelsOrNull() != null) return
+    modelInstallMutex.withLock {
+      if (modelInstallAttempted || BeatModelInstaller(context).installedModelsOrNull() != null) return
+      modelInstallAttempted = true
+      val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return
+      val network = connectivity.activeNetwork ?: return
+      val capabilities = connectivity.getNetworkCapabilities(network) ?: return
+      val isUnmeteredInternet =
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+          capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+      if (!isUnmeteredInternet) return
+      runCatching { BeatModelInstaller(context).installIfNeeded() }
+    }
+  }
 
   suspend fun analyzeMixZoneInstrumentsOnly(
     song: SongEntity,
