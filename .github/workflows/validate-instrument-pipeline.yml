@@ -1,0 +1,23 @@
+name: Validate instrument training pipeline
+on:
+  push:
+    branches: [restore-source-dec14]
+    paths:
+      - "ml/instrument/**"
+      - ".github/workflows/validate-instrument-pipeline.yml"
+  workflow_dispatch:
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile training script
+        run: python -m py_compile ml/instrument/train_openmic.py
+      - name: Check required training assets
+        run: |
+          test -s ml/instrument/train_openmic.py
+          test -s ml/instrument/requirements.txt
+          test -s ml/instrument/README.md
