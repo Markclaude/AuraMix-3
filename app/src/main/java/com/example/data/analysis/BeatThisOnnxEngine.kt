@@ -54,8 +54,11 @@ class BeatThisOnnxEngine(
       val input = FloatArray(WINDOW_FRAMES * MEL_BANDS)
       System.arraycopy(mel, start * MEL_BANDS, input, 0, count * MEL_BANDS)
       val prediction = runBeatModel(input)
-      System.arraycopy(prediction.first, 0, beatLogits, start, count)
-      System.arraycopy(prediction.second, 0, downbeatLogits, start, count)
+      val sourceOffset = if (start == 0) 0 else WINDOW_BORDER
+      val destinationOffset = start + sourceOffset
+      val copyCount = (count - sourceOffset).coerceAtLeast(0)
+      System.arraycopy(prediction.first, sourceOffset, beatLogits, destinationOffset, copyCount)
+      System.arraycopy(prediction.second, sourceOffset, downbeatLogits, destinationOffset, copyCount)
       if (start + WINDOW_FRAMES >= frameCount) break
       start += WINDOW_FRAMES - WINDOW_BORDER
     }
@@ -65,9 +68,9 @@ class BeatThisOnnxEngine(
     val intervals = beats.zipWithNext { a, b -> (b - a).toFloat() / FRAMES_PER_SECOND }
       .filter { it in MIN_BEAT_SECONDS..MAX_BEAT_SECONDS }
     val bpm = if (intervals.isEmpty()) 0f else 60f / intervals.sorted()[intervals.size / 2]
-    val confidence = if (beats.size < 2) 0f else {
-      val positive = beats.count { beatLogits[it] > 0f }
-      (positive.toFloat() / beats.size).coerceIn(0f, 1f)
+    val confidence = if (beats.isEmpty()) 0f else {
+      beats.map { 1f / (1f + kotlin.math.exp(-beatLogits[it])) }
+        .average().toFloat().coerceIn(0f, 1f)
     }
 
     return Result(
