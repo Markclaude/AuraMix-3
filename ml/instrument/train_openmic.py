@@ -152,8 +152,8 @@ def main():
     a=p.parse_args(); root=a.data
     for name in ["openmic-2018-metadata.csv","openmic-2018-aggregated-labels.csv"]:
         if not (root/name).is_file(): raise FileNotFoundError(root/name)
-    train_file,test_file=root/"partitions/train01.txt",root/"partitions/test01.txt"
-    if not train_file.exists() or not test_file.exists(): raise FileNotFoundError("Official train01/test01 partitions required")
+    train_file,test_file=root/"partitions/split01_train.csv",root/"partitions/split01_test.csv"
+    if not train_file.exists() or not test_file.exists(): raise FileNotFoundError("Official split01_train.csv/split01_test.csv partitions required")
     torch.manual_seed(a.seed); np.random.seed(a.seed); torch.set_num_threads(2); a.out.mkdir(parents=True,exist_ok=True)
     allowed,rights=load_license_allowlist(root/"openmic-2018-metadata.csv")
     labels=load_annotations(root/"openmic-2018-aggregated-labels.csv",allowed)
