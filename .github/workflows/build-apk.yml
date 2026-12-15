@@ -14,6 +14,8 @@ jobs:
           BUILD_FILE=$(find . -name "settings.gradle*" | head -n 1)
           DIR=$(dirname "$BUILD_FILE")
           cd "$DIR"
+          # JDK 17 is already provisioned by setup-java; skip optional toolchain auto-download.
+          sed -i '/foojay-resolver-convention/d' settings.gradle.kts
           python3 -c '
           import glob, re
 
