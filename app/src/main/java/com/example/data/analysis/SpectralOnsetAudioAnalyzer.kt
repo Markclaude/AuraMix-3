@@ -129,14 +129,24 @@ class SpectralOnsetAudioAnalyzer(
   ): AudioAnalysisResult {
     if (startPcm.size < MIN_GENRE_AUDIO_SAMPLES) return fallback
 
-    val prediction = runCatching {
+    // Training examples were loaded with librosa.load(..., duration=30).
+    // Use the same leading 30 seconds rather than the decoder's 60-second window.
+    val trainingClip = startPcm.copyOf(minOf(startPcm.size, 22050 * 30))
+    val predictionResult = runCatching {
       val engine = genreEngine ?: synchronized(genreEngineLock) {
         genreEngine ?: GenreOnnxEngine(context, threads = 1).also { genreEngine = it }
       }
-      synchronized(genreEngineLock) { engine.predict(startPcm) }
-    }.getOrNull() ?: return fallback
-
-    return fallback.copy(genrePrediction = prediction)
+      synchronized(genreEngineLock) { engine.predict(trainingClip) }
+    }
+    val prediction = predictionResult.getOrNull()
+    if (predictionResult.isFailure) {
+      android.util.Log.e("AuraMixGenre", "ONNX genre inference failed for song ${song.id}", predictionResult.exceptionOrNull())
+    } else if (prediction == null) {
+      android.util.Log.w("AuraMixGenre", "No confident ONNX genre prediction for song ${song.id}")
+    } else {
+      android.util.Log.i("AuraMixGenre", "Song ${song.id}: ${prediction.genre} (${prediction.confidence})")
+    }
+    return if (prediction != null) fallback.copy(genrePrediction = prediction) else fallback
   }
 
   /**
