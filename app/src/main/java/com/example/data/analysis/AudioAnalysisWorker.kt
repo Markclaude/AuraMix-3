@@ -230,7 +230,7 @@ class AudioAnalysisWorker(
           analyzedAtMs = System.currentTimeMillis(),
         )
     analysisDao.upsertAnalysis(entity)
-    tagAndSavePreservingUserEdits(song, entity)
+    tagAndSavePreservingUserEdits(song, entity, result?.genrePrediction?.genre)
   }
 
   private suspend fun backfillMixZoneInstruments(song: SongEntity) {
@@ -261,8 +261,12 @@ class AudioAnalysisWorker(
     AnalysisPriorityStore.bumpTagRevision()
   }
 
-  private suspend fun tagAndSavePreservingUserEdits(song: SongEntity, analysis: SongAnalysisEntity?) {
-    val tagged = tagger.tag(song, analysis)
+  private suspend fun tagAndSavePreservingUserEdits(
+    song: SongEntity,
+    analysis: SongAnalysisEntity?,
+    predictedGenre: String? = null,
+  ) {
+    val tagged = tagger.tag(song, analysis, predictedGenre)
     songTagDao.upsertAutoTagPreservingUserCorrection(
       songId = song.id,
       autoGenre = tagged.genre,
