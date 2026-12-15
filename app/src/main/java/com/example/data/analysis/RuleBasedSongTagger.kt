@@ -24,14 +24,14 @@ class RuleBasedSongTagger : SongTagger {
     val genre: String
     val isFromMetadata: Boolean
     val note: String
-    if (metadataGenre != null) {
-      genre = metadataGenre
-      isFromMetadata = true
-      note = "Genre from file metadata; mood from audio analysis"
-    } else if (predictedGenre in TagCatalog.CANONICAL_GENRES) {
+    if (predictedGenre in TagCatalog.CANONICAL_GENRES) {
       genre = predictedGenre!!
       isFromMetadata = false
-      note = "Trained AuraMix ONNX genre model"
+      note = "Trained AuraMix ONNX genre model; file metadata retained as fallback"
+    } else if (metadataGenre != null) {
+      genre = metadataGenre
+      isFromMetadata = true
+      note = "Genre from file metadata; AI prediction unavailable or below confidence threshold"
     } else if (hasValidAnalysis) {
       genre = classifyGenreFromAudio(analysis!!)
       isFromMetadata = false
