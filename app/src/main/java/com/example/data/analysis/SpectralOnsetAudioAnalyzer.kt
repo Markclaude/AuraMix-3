@@ -55,6 +55,7 @@ class SpectralOnsetAudioAnalyzer(
     private const val INSTRUMENT_SOURCE_ONNX = "ONNX_OPENMIC_V1"
     private const val NEURAL_INSTRUMENT_THRESHOLD = 0.5f
     private const val MIN_NEURAL_AUDIO_SAMPLES = 22050 * 8
+    private const val MIN_GENRE_AUDIO_SAMPLES = 22050 * 8
     private const val MIN_NEURAL_AUDIO_MS = 8_000L
     private const val MIN_NEURAL_BEATS = 8
     private const val MAX_STORED_BEATS = 20_000
