@@ -142,11 +142,13 @@ class SpectralOnsetAudioAnalyzer(
     if (predictionResult.isFailure) {
       android.util.Log.e("AuraMixGenre", "ONNX genre inference failed for song ${song.id}", predictionResult.exceptionOrNull())
     } else if (prediction == null) {
-      android.util.Log.w("AuraMixGenre", "No confident ONNX genre prediction for song ${song.id}")
+      android.util.Log.w("AuraMixGenre", "ONNX returned no usable output for song ${song.id}")
+    } else if (!prediction.isConfident) {
+      android.util.Log.w("AuraMixGenre", "Low-confidence genre for song ${song.id}: ${prediction.genre} (${prediction.confidence})")
     } else {
       android.util.Log.i("AuraMixGenre", "Song ${song.id}: ${prediction.genre} (${prediction.confidence})")
     }
-    return if (prediction != null) fallback.copy(genrePrediction = prediction) else fallback
+    return if (prediction?.isConfident == true) fallback.copy(genrePrediction = prediction) else fallback
   }
 
   /**
