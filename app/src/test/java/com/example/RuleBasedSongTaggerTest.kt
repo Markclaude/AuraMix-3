@@ -113,12 +113,22 @@ class RuleBasedSongTaggerTest {
   }
 
   @Test
-  fun `file metadata still overrides trained genre prediction`() = runBlocking {
+  fun `trained genre prediction takes priority over file metadata`() = runBlocking {
     val song = dummySong(genre = "Deep House")
     val analysis =
       analysisWith(bpm = 126f, avgEnergy = 0.78f, avgBass = 0.72f, avgDrums = 0.65f)
 
     val tagged = tagger.tag(song, analysis, predictedGenre = "Jazz")
+
+    assertEquals("Jazz", tagged.genre)
+    assertFalse(tagged.isGenreFromMetadata)
+    assertTrue(tagged.confidenceNote.contains("ONNX"))
+  }
+
+  @Test
+  fun `metadata remains fallback when trained prediction is unavailable`() = runBlocking {
+    val song = dummySong(genre = "Deep House")
+    val tagged = tagger.tag(song, analysis = null, predictedGenre = null)
 
     assertEquals("House", tagged.genre)
     assertTrue(tagged.isGenreFromMetadata)
