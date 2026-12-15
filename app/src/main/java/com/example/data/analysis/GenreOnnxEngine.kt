@@ -14,6 +14,7 @@ import kotlin.math.max
 data class GenrePrediction(
   val genre: String,
   val confidence: Float,
+  val isConfident: Boolean = true,
 )
 
 internal class GenreOnnxEngine(
@@ -113,8 +114,11 @@ internal class GenreOnnxEngine(
 
         val bestIndex = probabilities.indices.maxByOrNull { probabilities[it] } ?: return null
         val confidence = probabilities[bestIndex]
-        if (confidence < confidenceThreshold) return null
-        return GenrePrediction(genres[bestIndex], confidence)
+        return GenrePrediction(
+          genre = genres[bestIndex],
+          confidence = confidence,
+          isConfident = confidence >= confidenceThreshold,
+        )
       }
     }
   }
