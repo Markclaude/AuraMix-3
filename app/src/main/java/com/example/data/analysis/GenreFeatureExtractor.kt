@@ -207,13 +207,17 @@ internal object GenreFeatureExtractor {
         magnitude.copyInto(contrastValues, destinationOffset = 0, startIndex = from, endIndex = until)
         contrastValues.sort(0, count)
         val tail = max(1, (count * 0.02).roundToInt())
-        var lowDb = 0.0
-        var highDb = 0.0
+        var lowMean = 0.0
+        var highMean = 0.0
         for (i in 0 until tail) {
-          lowDb += 20.0 * log10(max(contrastValues[i], 1e-10f).toDouble())
-          highDb += 20.0 * log10(max(contrastValues[count - 1 - i], 1e-10f).toDouble())
+          lowMean += contrastValues[i]
+          highMean += contrastValues[count - 1 - i]
         }
-        contrastSums[band] += highDb / tail - lowDb / tail
+        // Librosa spectral_contrast takes the mean peak/valley magnitude first,
+        // then converts each mean to dB (not the mean of per-bin dB values).
+        val lowDb = 20.0 * log10(max(lowMean / tail, 1e-10).toDouble())
+        val highDb = 20.0 * log10(max(highMean / tail, 1e-10).toDouble())
+        contrastSums[band] += highDb - lowDb
       }
     }
 
