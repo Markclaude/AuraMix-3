@@ -20,10 +20,8 @@ import kotlin.math.sqrt
  * 20 MFCC means, 12 chroma means, 7 spectral-contrast means,
  * tempo, RMS, centroid, bandwidth, rolloff and zero-crossing rate.
  *
- * The implementation mirrors Librosa's defaults at 22.05 kHz / 2048 FFT /
- * 512 hop. Some operations (notably tuning and tempo estimation) are
- * necessarily approximate on-device, so predictions are treated as a
- * best-effort signal and the existing genre heuristic remains the fallback.
+ * The implementation targets Librosa 0.11 defaults at 22.05 kHz / 2048 FFT /
+ * 512 hop. Chroma tuning and tempo estimation remain approximations on-device.
  */
 internal object GenreFeatureExtractor {
   private const val SAMPLE_RATE = 22_050
@@ -81,6 +79,9 @@ internal object GenreFeatureExtractor {
     val power = FloatArray(HALF_BINS)
     val previousLogMagnitude = FloatArray(HALF_BINS)
     val mfccSums = DoubleArray(MFCC_COUNT)
+    // Librosa power_to_db applies top_db=80 over the full mel spectrogram.
+    val melDbFrames = Array(frameCount) { FloatArray(MEL_BANDS) }
+    var maxMelDb = -Float.MAX_VALUE
     val chromaSums = DoubleArray(12)
     val contrastSums = DoubleArray(7)
     val onsetFlux = ArrayList<Float>(frameCount)
