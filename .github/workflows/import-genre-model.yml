@@ -1,11 +1,10 @@
 name: Import trained genre ONNX model
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - restore-source-dec14
-    paths:
-      - .github/workflows/import-genre-model.yml
 
 permissions:
   contents: write
