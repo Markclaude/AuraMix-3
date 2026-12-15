@@ -1,6 +1,6 @@
 # AuraMix AI Music Intelligence — Model Plan
 
-Status: planning and licensing research committed; no genre, mood, or instrument neural weights are shipped yet.
+Status: genre classifier prototype and beat/downbeat model are present in Android source. Genre model validation, dataset-rights audit, mood model, and instrument model remain incomplete.
 
 ## Product requirements
 
@@ -55,10 +55,10 @@ A model card's license label alone is not enough: confirm the upstream encoder, 
 ## Current implementation status
 
 - Beat/downbeat neural model: integrated in Android source; an APK build passed; device accuracy and performance are not yet validated.
-- Genre neural model: not implemented.
-- Mood neural model: not implemented.
-- Instrument neural model: not implemented.
-- Existing genre/mood and segment-instrument outputs remain DSP/heuristic or metadata based until corresponding trained models pass the gates above.
+- Genre neural model: a 12-class ONNX prototype is integrated; it is not yet validated for production accuracy, artist-disjoint generalization, feature parity, or complete commercial data rights.
+- Mood neural model: not implemented; current mood output remains DSP/rule-based.
+- Instrument neural model: OpenMIC-based inference is present in Android source, but device accuracy, dataset-level rights, and model redistribution rights must be verified before release.
+- Genre metadata/rule fallbacks remain active when the genre model is unavailable or below its confidence threshold.
 
 ## Work required before model training
 
