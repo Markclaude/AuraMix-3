@@ -60,7 +60,7 @@ jobs:
               with open(p, "w", encoding="utf-8") as f:
                   f.write(s)
           '
-          gradle testDebugUnitTest --tests 'com.example.RuleBasedSongTaggerTest' --tests 'com.example.GenreFeatureExtractorTest' assembleDebug --stacktrace --no-configuration-cache
+          gradle testDebugUnitTest --tests 'com.example.RuleBasedSongTaggerTest' --tests 'com.example.GenreFeatureExtractorTest' --tests 'com.example.MonoPcmResamplerTest' assembleDebug --stacktrace --no-configuration-cache
       - uses: actions/upload-artifact@v4
         with:
           name: AuraMix-APK
