@@ -148,7 +148,7 @@ internal object GenreFeatureExtractor {
       }
       bandwidthSum += if (magnitudeSum > 1e-12) sqrt(bandwidthNumerator / magnitudeSum) else 0.0
 
-      val rolloffTarget = magnitudeSum * 0.99
+      val rolloffTarget = magnitudeSum * 0.85
       cumulativeMagnitude = 0.0
       for (bin in 0 until HALF_BINS) {
         cumulativeMagnitude += magnitude[bin]
@@ -169,22 +169,17 @@ internal object GenreFeatureExtractor {
       }
       onsetFlux.add(flux)
 
-      // 128-band Slaney mel power -> log-power -> orthonormal DCT-II MFCC.
+      // 128-band Slaney mel power -> dB. Librosa's default power_to_db
+      // uses ref=1.0, amin=1e-10 and top_db=80 (global spectrogram floor).
       for (band in 0 until MEL_BANDS) {
         var sum = 0f
         val filter = melFilters[band]
         for (offset in filter.weights.indices) {
           sum += power[filter.startBin + offset] * filter.weights[offset]
         }
-        melPower[band] = (10.0 * log10(max(sum, EPSILON).toDouble())).toFloat()
-      }
-      for (coefficient in 0 until MFCC_COUNT) {
-        var sum = 0.0
-        for (band in 0 until MEL_BANDS) {
-          sum += melPower[band] * cos(PI / MEL_BANDS * (band + 0.5) * coefficient)
-        }
-        val scale = if (coefficient == 0) sqrt(1.0 / MEL_BANDS) else sqrt(2.0 / MEL_BANDS)
-        mfccSums[coefficient] += sum * scale
+        val db = (10.0 * log10(max(sum, EPSILON).toDouble())).toFloat()
+        melDbFrames[frameIndex][band] = db
+        if (db > maxMelDb) maxMelDb = db
       }
 
       // Chroma STFT: pitch-class accumulation followed by per-frame infinity norm.
@@ -219,6 +214,23 @@ internal object GenreFeatureExtractor {
           highDb += 20.0 * log10(max(contrastValues[count - 1 - i], 1e-10f).toDouble())
         }
         contrastSums[band] += highDb / tail - lowDb / tail
+      }
+    }
+
+    // Apply Librosa's default top_db=80 clipping after seeing the full
+    // 30-second spectrogram, then perform orthonormal DCT-II per frame.
+    val melDbFloor = maxMelDb - 80f
+    for (frameIndex in 0 until frameCount) {
+      for (band in 0 until MEL_BANDS) {
+        melPower[band] = max(melDbFrames[frameIndex][band], melDbFloor)
+      }
+      for (coefficient in 0 until MFCC_COUNT) {
+        var sum = 0.0
+        for (band in 0 until MEL_BANDS) {
+          sum += melPower[band] * cos(PI / MEL_BANDS * (band + 0.5) * coefficient)
+        }
+        val scale = if (coefficient == 0) sqrt(1.0 / MEL_BANDS) else sqrt(2.0 / MEL_BANDS)
+        mfccSums[coefficient] += sum * scale
       }
     }
 
