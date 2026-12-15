@@ -29,6 +29,6 @@ Mood tagging remains separate and unchanged. Automatic tag writes continue throu
 
 ## Runtime constraints and validation
 
-Genre inference uses the already-decoded start segment (up to the decoder's 60-second start window), mono 22.05 kHz audio, and one ONNX intra-op thread. It does not require a network connection.
+Genre inference uses the first 30 seconds of the already-decoded start segment (the decoder may collect up to 60 seconds), mono 22.05 kHz audio, and one ONNX intra-op thread. It does not require a network connection.
 
 Training features were extracted from the first 30 seconds using `librosa.load(..., sr=22050, mono=True, duration=30)` and Librosa 0.11 defaults. Android now uses the same clip duration, MFCC `top_db=80` clipping and 0.85 spectral rolloff default. Chroma tuning and tempo estimation remain approximations and must be validated against Python reference vectors before claiming numerical equivalence. Inference success, confidence and failures are written to Logcat under `AuraMixGenre`.
