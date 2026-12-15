@@ -34,6 +34,7 @@ data class AudioAnalysisResult(
   val outroInstruments: Set<InstrumentTag> = emptySet(),
   val instrumentSource: String = "",
   val analysisDurationMs: Long = 0L,
+  val genrePrediction: GenrePrediction? = null,
 ) {
   fun toEntity(analyzedAtMs: Long = System.currentTimeMillis()): SongAnalysisEntity =
     SongAnalysisEntity(
