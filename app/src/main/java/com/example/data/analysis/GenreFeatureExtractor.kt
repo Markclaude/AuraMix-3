@@ -49,14 +49,26 @@ internal object GenreFeatureExtractor {
     frequencyToBin(6400.0),
     HALF_BINS,
   )
-  private val binPitchClass = IntArray(HALF_BINS) { bin ->
+  private val binPitchClassLower = IntArray(HALF_BINS) { bin ->
     if (bin == 0) -1 else {
       val frequency = bin.toDouble() * SAMPLE_RATE / FFT_SIZE
       if (frequency < 27.5 || frequency > SAMPLE_RATE / 2.0) -1
       else {
-        val midi = (69.0 + 12.0 * (ln(frequency / 440.0) / ln(2.0))).roundToInt()
-        ((midi % 12) + 12) % 12
+        val midi = 69.0 + 12.0 * (ln(frequency / 440.0) / ln(2.0))
+        val pitch = midi - 12.0 * kotlin.math.floor(midi / 12.0)
+        (kotlin.math.floor(pitch).toInt() % 12 + 12) % 12
       }
+    }
+  }
+  private val binPitchClassUpper = IntArray(HALF_BINS) { bin ->
+    if (binPitchClassLower[bin] < 0) -1 else (binPitchClassLower[bin] + 1) % 12
+  }
+  private val binPitchFraction = FloatArray(HALF_BINS) { bin ->
+    if (binPitchClassLower[bin] < 0) 0f else {
+      val frequency = bin.toDouble() * SAMPLE_RATE / FFT_SIZE
+      val midi = 69.0 + 12.0 * (ln(frequency / 440.0) / ln(2.0))
+      val pitch = midi - 12.0 * kotlin.math.floor(midi / 12.0)
+      (pitch - kotlin.math.floor(pitch)).toFloat()
     }
   }
 
@@ -178,8 +190,13 @@ internal object GenreFeatureExtractor {
       // Chroma STFT: pitch-class accumulation followed by per-frame infinity norm.
       chroma.fill(0f)
       for (bin in 1 until HALF_BINS) {
-        val pc = binPitchClass[bin]
-        if (pc >= 0) chroma[pc] += power[bin]
+        val lower = binPitchClassLower[bin]
+        if (lower >= 0) {
+          val upper = binPitchClassUpper[bin]
+          val fraction = binPitchFraction[bin]
+          chroma[lower] += power[bin] * (1f - fraction)
+          chroma[upper] += power[bin] * fraction
+        }
       }
       var chromaMax = 0f
       for (value in chroma) if (value > chromaMax) chromaMax = value
@@ -195,15 +212,13 @@ internal object GenreFeatureExtractor {
         magnitude.copyInto(contrastValues, destinationOffset = 0, startIndex = from, endIndex = until)
         contrastValues.sort(0, count)
         val tail = max(1, (count * 0.02).roundToInt())
-        var low = 0.0
-        var high = 0.0
+        var lowDb = 0.0
+        var highDb = 0.0
         for (i in 0 until tail) {
-          low += contrastValues[i]
-          high += contrastValues[count - 1 - i]
+          lowDb += 20.0 * log10(max(contrastValues[i], 1e-10f).toDouble())
+          highDb += 20.0 * log10(max(contrastValues[count - 1 - i], 1e-10f).toDouble())
         }
-        val lowMean = low / tail
-        val highMean = high / tail
-        contrastSums[band] += 10.0 * log10((highMean + 1e-6) / (lowMean + 1e-6))
+        contrastSums[band] += highDb / tail - lowDb / tail
       }
     }
 
