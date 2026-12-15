@@ -37,6 +37,7 @@ internal object GenreFeatureExtractor {
   private val window = FloatArray(FFT_SIZE) { i ->
     (0.5 - 0.5 * cos(2.0 * PI * i / FFT_SIZE)).toFloat()
   }
+  private data class SparseMelFilter(val startBin: Int, val weights: FloatArray)
   private val melFilters = buildMelFilters()
   private val contrastEdges = intArrayOf(
     0,
@@ -160,7 +161,9 @@ internal object GenreFeatureExtractor {
       for (band in 0 until MEL_BANDS) {
         var sum = 0f
         val filter = melFilters[band]
-        for (bin in 0 until HALF_BINS) sum += power[bin] * filter[bin]
+        for (offset in filter.weights.indices) {
+          sum += power[filter.startBin + offset] * filter.weights[offset]
+        }
         melPower[band] = (10.0 * log10(max(sum, EPSILON).toDouble())).toFloat()
       }
       for (coefficient in 0 until MFCC_COUNT) {
@@ -223,7 +226,7 @@ internal object GenreFeatureExtractor {
   private fun frequencyToBin(frequency: Double): Int =
     (frequency * FFT_SIZE / SAMPLE_RATE).roundToInt()
 
-  private fun buildMelFilters(): Array<FloatArray> {
+  private fun buildMelFilters(): Array<SparseMelFilter> {
     val minMel = hzToSlaneyMel(0.0)
     val maxMel = hzToSlaneyMel(SAMPLE_RATE / 2.0)
     val points = DoubleArray(MEL_BANDS + 2) { i ->
@@ -234,12 +237,15 @@ internal object GenreFeatureExtractor {
       val center = points[band + 1]
       val right = points[band + 2]
       val norm = 2.0 / (right - left)
-      FloatArray(HALF_BINS) { bin ->
+      val full = FloatArray(HALF_BINS) { bin ->
         val frequency = bin.toDouble() * SAMPLE_RATE / FFT_SIZE
         val lower = (frequency - left) / (center - left)
         val upper = (right - frequency) / (right - center)
         (max(0.0, min(lower, upper)) * norm).toFloat()
       }
+      val first = full.indexOfFirst { it > 0f }.coerceAtLeast(0)
+      val last = full.indexOfLast { it > 0f }.coerceAtLeast(first)
+      SparseMelFilter(first, full.copyOfRange(first, last + 1))
     }
   }
 
