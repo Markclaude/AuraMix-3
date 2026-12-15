@@ -1,0 +1,6 @@
+{
+  "name": "AuraMix",
+  "description": "Offline local music player with automatic DJ-style transitions, structural mix point detection, and genre/mood categorization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
