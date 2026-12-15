@@ -99,6 +99,32 @@ class RuleBasedSongTaggerTest {
     }
 
   @Test
+  fun `trained genre prediction is used when metadata is missing`() = runBlocking {
+    val song = dummySong(genre = "")
+    val analysis =
+      analysisWith(bpm = 98f, avgEnergy = 0.42f, avgBass = 0.62f, avgDrums = 0.40f)
+
+    val tagged = tagger.tag(song, analysis, predictedGenre = "Jazz")
+
+    assertEquals("Jazz", tagged.genre)
+    assertEquals("Late Night", tagged.mood)
+    assertFalse(tagged.isGenreFromMetadata)
+    assertTrue(tagged.confidenceNote.contains("ONNX"))
+  }
+
+  @Test
+  fun `file metadata still overrides trained genre prediction`() = runBlocking {
+    val song = dummySong(genre = "Deep House")
+    val analysis =
+      analysisWith(bpm = 126f, avgEnergy = 0.78f, avgBass = 0.72f, avgDrums = 0.65f)
+
+    val tagged = tagger.tag(song, analysis, predictedGenre = "Jazz")
+
+    assertEquals("House", tagged.genre)
+    assertTrue(tagged.isGenreFromMetadata)
+  }
+
+  @Test
   fun `soft ambient track without vocals classifies as chill or focus`() = runBlocking {
     val song = dummySong(genre = "Ambient")
     val analysis =
