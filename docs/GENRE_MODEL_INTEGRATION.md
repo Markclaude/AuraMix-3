@@ -21,9 +21,9 @@ Values are standardized with the committed feature means and standard deviations
 
 ## Tag priority
 
-1. A usable file-metadata genre takes precedence.
-2. If metadata is unavailable, AuraMix attempts the ONNX genre prediction.
-3. If the model or feature frontend cannot produce a confident result, the existing acoustic heuristic remains the fallback.
+1. A confident trained ONNX prediction takes precedence over file metadata.
+2. If the model is unavailable or below the confidence threshold, normalized file metadata is used.
+3. If metadata is unavailable, the existing acoustic heuristic is used.
 
 Mood tagging remains separate and unchanged. Automatic tag writes continue through the existing DAO method that preserves user corrections.
 
@@ -31,4 +31,4 @@ Mood tagging remains separate and unchanged. Automatic tag writes continue throu
 
 Genre inference uses the already-decoded start segment (up to the decoder's 60-second start window), mono 22.05 kHz audio, and one ONNX intra-op thread. It does not require a network connection.
 
-The Android frontend follows the training feature order and Librosa defaults, but chroma tuning and tempo are approximate implementations. Validate predictions against representative local music before treating the output as equivalent to the Python training pipeline. The existing heuristic is retained as a fallback.
+Training features were extracted from the first 30 seconds using `librosa.load(..., sr=22050, mono=True, duration=30)` and Librosa 0.11 defaults. Android now uses the same clip duration, MFCC `top_db=80` clipping and 0.85 spectral rolloff default. Chroma tuning and tempo estimation remain approximations and must be validated against Python reference vectors before claiming numerical equivalence. Inference success, confidence and failures are written to Logcat under `AuraMixGenre`.
