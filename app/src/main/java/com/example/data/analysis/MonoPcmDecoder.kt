@@ -232,13 +232,15 @@ internal class MonoPcmDecoder(private val context: Context) {
     private var sampleChunkSize = 0
     private val frameBuf = FloatArray(Fft1024.SIZE)
     private var frameFill = 0
-    private var phase = 0.0
+    private var sourceSampleIndex = -1L
+    private var nextOutputPosition = 0.0
     private var prevMonoSample = 0f
     private var hasPrevSample = false
 
     fun reset() {
       frameFill = 0
-      phase = 0.0
+      sourceSampleIndex = -1L
+      nextOutputPosition = 0.0
       prevMonoSample = 0f
       hasPrevSample = false
     }
@@ -280,15 +282,20 @@ internal class MonoPcmDecoder(private val context: Context) {
       if (!hasPrevSample) {
         prevMonoSample = currentSample
         hasPrevSample = true
+        sourceSampleIndex = 0L
+        pushTargetSample(currentSample)
+        nextOutputPosition = step
+        return
       }
 
-      while (phase < 1.0) {
-        val frac = phase.toFloat()
-        val resampled = prevMonoSample + (currentSample - prevMonoSample) * frac
+      sourceSampleIndex++
+      val leftIndex = (sourceSampleIndex - 1L).toDouble()
+      while (nextOutputPosition <= sourceSampleIndex.toDouble()) {
+        val fraction = (nextOutputPosition - leftIndex).toFloat().coerceIn(0f, 1f)
+        val resampled = prevMonoSample + (currentSample - prevMonoSample) * fraction
         pushTargetSample(resampled)
-        phase += step
+        nextOutputPosition += step
       }
-      phase -= 1.0
       prevMonoSample = currentSample
     }
 
