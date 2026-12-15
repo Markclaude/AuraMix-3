@@ -224,7 +224,7 @@ internal class MonoPcmDecoder(private val context: Context) {
     )
   }
 
-  private class StreamingMonoResampler(
+  internal class StreamingMonoResampler(
     private val onFrame: (FloatArray) -> Unit,
     private val onTargetSamples: ((FloatArray) -> Unit)?,
   ) {
