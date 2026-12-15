@@ -38,6 +38,16 @@ internal object GenreFeatureExtractor {
     (0.5 - 0.5 * cos(2.0 * PI * i / FFT_SIZE)).toFloat()
   }
   private val melFilters = buildMelFilters()
+  private val contrastEdges = intArrayOf(
+    0,
+    frequencyToBin(200.0),
+    frequencyToBin(400.0),
+    frequencyToBin(800.0),
+    frequencyToBin(1600.0),
+    frequencyToBin(3200.0),
+    frequencyToBin(6400.0),
+    HALF_BINS,
+  )
   private val binPitchClass = IntArray(HALF_BINS) { bin ->
     if (bin == 0) -1 else {
       val frequency = bin.toDouble() * SAMPLE_RATE / FFT_SIZE
@@ -71,6 +81,7 @@ internal object GenreFeatureExtractor {
     val frame = FloatArray(FFT_SIZE)
     val melPower = FloatArray(MEL_BANDS)
     val chroma = FloatArray(12)
+    val contrastValues = FloatArray(HALF_BINS)
 
     for (frameIndex in 0 until frameCount) {
       val frameStart = frameIndex * HOP_SIZE - FFT_SIZE / 2
@@ -97,7 +108,6 @@ internal object GenreFeatureExtractor {
 
       var magnitudeSum = 0.0
       var weightedFrequency = 0.0
-      var weightedPower = 0.0
       var cumulativeMagnitude = 0.0
       var rolloffFrequency = 0.0
       for (bin in 0 until HALF_BINS) {
@@ -175,28 +185,18 @@ internal object GenreFeatureExtractor {
       }
 
       // Spectral contrast: high-vs-low average magnitude in seven octave bands.
-      val edges = intArrayOf(
-        0,
-        frequencyToBin(200.0),
-        frequencyToBin(400.0),
-        frequencyToBin(800.0),
-        frequencyToBin(1600.0),
-        frequencyToBin(3200.0),
-        frequencyToBin(6400.0),
-        HALF_BINS,
-      )
       for (band in 0 until 7) {
-        val from = edges[band].coerceIn(0, HALF_BINS - 1)
-        val until = edges[band + 1].coerceIn(from + 1, HALF_BINS)
-        val values = magnitude.copyOfRange(from, until)
-        values.sort()
-        val count = values.size
+        val from = contrastEdges[band].coerceIn(0, HALF_BINS - 1)
+        val until = contrastEdges[band + 1].coerceIn(from + 1, HALF_BINS)
+        val count = until - from
+        magnitude.copyInto(contrastValues, destinationOffset = 0, startIndex = from, endIndex = until)
+        contrastValues.sort(0, count)
         val tail = max(1, (count * 0.02).roundToInt())
         var low = 0.0
         var high = 0.0
         for (i in 0 until tail) {
-          low += values[i]
-          high += values[count - 1 - i]
+          low += contrastValues[i]
+          high += contrastValues[count - 1 - i]
         }
         val lowMean = low / tail
         val highMean = high / tail
