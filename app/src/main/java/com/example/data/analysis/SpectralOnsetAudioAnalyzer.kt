@@ -46,8 +46,10 @@ class SpectralOnsetAudioAnalyzer(
   private val decoder = MonoPcmDecoder(this.context)
   private val modelInstallMutex = Mutex()
   private val instrumentEngineLock = Any()
+  private val genreEngineLock = Any()
   @Volatile private var modelInstallAttempted = false
   @Volatile private var instrumentEngine: InstrumentOnnxEngine? = null
+  @Volatile private var genreEngine: GenreOnnxEngine? = null
 
   companion object {
     private const val INSTRUMENT_SOURCE_ONNX = "ONNX_OPENMIC_V1"
@@ -108,9 +110,33 @@ class SpectralOnsetAudioAnalyzer(
         dateModifiedSec = song.dateModifiedSec,
         analysisDurationMs = elapsedMs,
       )
-      applyNeuralBeatTracking(dspResult, startPcm.toArray())
+      val startSamples = startPcm.toArray()
+      val beatResult = applyNeuralBeatTracking(dspResult, startSamples)
+      applyNeuralGenrePrediction(beatResult, song, startSamples)
     }
 
+
+  /**
+   * Applies the trained genre classifier only when file metadata did not provide
+   * a usable genre. Any model/frontend failure leaves the existing tagger fallback intact.
+   */
+  private fun applyNeuralGenrePrediction(
+    fallback: AudioAnalysisResult,
+    song: SongEntity,
+    startPcm: FloatArray,
+  ): AudioAnalysisResult {
+    if (RuleBasedSongTagger().normalizeMetadataGenre(song.genre) != null) return fallback
+    if (startPcm.size < MIN_GENRE_AUDIO_SAMPLES) return fallback
+
+    val prediction = runCatching {
+      val engine = genreEngine ?: synchronized(genreEngineLock) {
+        genreEngine ?: GenreOnnxEngine(context, threads = 1).also { genreEngine = it }
+      }
+      synchronized(genreEngineLock) { engine.predict(startPcm) }
+    }.getOrNull() ?: return fallback
+
+    return fallback.copy(genrePrediction = prediction)
+  }
 
   /**
    * Uses the on-device Beat This! model when it has already been installed.
