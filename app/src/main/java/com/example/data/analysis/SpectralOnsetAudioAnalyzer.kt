@@ -118,15 +118,15 @@ class SpectralOnsetAudioAnalyzer(
 
 
   /**
-   * Applies the trained genre classifier only when file metadata did not provide
-   * a usable genre. Any model/frontend failure leaves the existing tagger fallback intact.
+   * Runs the trained classifier even when file metadata contains a genre.
+   * The tagger decides whether a confident model prediction or metadata wins.
+   * Any model/frontend failure leaves the existing metadata/heuristic fallback intact.
    */
   private fun applyNeuralGenrePrediction(
     fallback: AudioAnalysisResult,
     song: SongEntity,
     startPcm: FloatArray,
   ): AudioAnalysisResult {
-    if (RuleBasedSongTagger().normalizeMetadataGenre(song.genre) != null) return fallback
     if (startPcm.size < MIN_GENRE_AUDIO_SAMPLES) return fallback
 
     val prediction = runCatching {
