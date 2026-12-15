@@ -2,7 +2,7 @@ name: Build APK
 on: [workflow_dispatch, push]
 
 concurrency:
-  group: auramix-build-\${{ github.ref }}
+  group: auramix-build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
