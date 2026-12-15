@@ -38,7 +38,7 @@ jobs:
           expected_size = 22897
           expected_sha256 = "abbbab76818565b2738ac2d13bfabf5e82b66c8801612ac83cb07b68eb8fb52e"
 
-          result = gdown.download(id=file_id, output=output, quiet=False, fuzzy=True)
+          result = gdown.download(id=file_id, output=output, quiet=False)
           if not result or not os.path.isfile(output):
               raise SystemExit("Google Drive download failed. Check that General access is Anyone with the link (Viewer).")
 
