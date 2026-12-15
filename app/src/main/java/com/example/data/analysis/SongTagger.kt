@@ -11,7 +11,7 @@ data class SongTagResult(
 )
 
 interface SongTagger {
-  suspend fun tag(song: SongEntity, analysis: SongAnalysisEntity?): SongTagResult
+  suspend fun tag(song: SongEntity, analysis: SongAnalysisEntity?, predictedGenre: String? = null): SongTagResult
 }
 
 object TagCatalog {
