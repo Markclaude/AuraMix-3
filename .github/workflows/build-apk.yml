@@ -1,5 +1,9 @@
 name: Build APK
 on: [workflow_dispatch, push]
+
+concurrency:
+  group: auramix-build-\${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -56,7 +60,7 @@ jobs:
               with open(p, "w", encoding="utf-8") as f:
                   f.write(s)
           '
-          gradle assembleDebug --stacktrace --no-configuration-cache
+          gradle testDebugUnitTest assembleDebug --stacktrace --no-configuration-cache
       - uses: actions/upload-artifact@v4
         with:
           name: AuraMix-APK
