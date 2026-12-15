@@ -11,7 +11,7 @@ import java.nio.FloatBuffer
 import kotlin.math.exp
 import kotlin.math.max
 
-internal data class GenrePrediction(
+data class GenrePrediction(
   val genre: String,
   val confidence: Float,
 )
