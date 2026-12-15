@@ -6,11 +6,11 @@ import java.util.Locale
 
 class RuleBasedSongTagger : SongTagger {
 
-  override suspend fun tag(song: SongEntity, analysis: SongAnalysisEntity?): SongTagResult {
-    return classifySync(song, analysis)
+  override suspend fun tag(song: SongEntity, analysis: SongAnalysisEntity?, predictedGenre: String?): SongTagResult {
+    return classifySync(song, analysis, predictedGenre)
   }
 
-  fun classifySync(song: SongEntity, analysis: SongAnalysisEntity?): SongTagResult {
+  fun classifySync(song: SongEntity, analysis: SongAnalysisEntity?, predictedGenre: String? = null): SongTagResult {
     val metadataGenre = normalizeMetadataGenre(song.genre)
     val hasValidAnalysis = analysis != null && analysis.bpm > 0f
 
@@ -28,6 +28,10 @@ class RuleBasedSongTagger : SongTagger {
       genre = metadataGenre
       isFromMetadata = true
       note = "Genre from file metadata; mood from audio analysis"
+    } else if (predictedGenre in TagCatalog.CANONICAL_GENRES) {
+      genre = predictedGenre!!
+      isFromMetadata = false
+      note = "Trained AuraMix ONNX genre model"
     } else if (hasValidAnalysis) {
       genre = classifyGenreFromAudio(analysis!!)
       isFromMetadata = false
